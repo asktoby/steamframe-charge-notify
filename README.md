@@ -1,5 +1,4 @@
 # steamframe-charge-notify
-Steam Frame "Fully Charged" notifier - installer / uninstaller
 
 Get a notification on your phone or PC when your Steam Frame is fully charged
 
