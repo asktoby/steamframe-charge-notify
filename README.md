@@ -3,6 +3,15 @@ Steam Frame "Fully Charged" notifier - installer / uninstaller
 
 Get a notification on your phone or PC when your Steam Frame is fully charged
 
+# To Install
+
+- Download steamframe-charge-notify.sh to your Steam Frame and run it (no root required)
+- Install the free ntfy app on your phone (https://apps.apple.com/us/app/ntfy/id1625396347 or https://play.google.com/store/apps/details?id=io.heckel.ntfy&hl=en-US&pli=1).
+- Run "steamframe-charge-notify.sh install" on your Steam Frame and follow instructions therein.
+- Subscribe to the provided topic in the ntfy app when prompted to do so.
+
+# How it works
+
 Installs a small systemd *user* service that watches the battery and sends a
 push notification to https://ntfy.sh/StmFrm_Charged when the device is on
 charge and reaches 100%.
@@ -14,7 +23,7 @@ saved to subscribe-url.txt (in the install dir and next to this script).
 Everything lives in your home directory, so it works on SteamOS's read-only
 root filesystem and needs no sudo.
 
-Usage:
+# Usage:
   ./steamframe-charge-notify.sh install     Install and start the service
   ./steamframe-charge-notify.sh uninstall   Stop and remove everything
   ./steamframe-charge-notify.sh status      Show service state + battery info
