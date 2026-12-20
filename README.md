@@ -24,11 +24,12 @@ Everything lives in your home directory, so it works on SteamOS's read-only
 root filesystem and needs no sudo.
 
 # Usage:
-`./steamframe-charge-notify.sh install     Install and start the service
-./steamframe-charge-notify.sh uninstall   Stop and remove everything
-./steamframe-charge-notify.sh status      Show service state + battery info`
+`./steamframe-charge-notify.sh install     Install and start the service`
+`./steamframe-charge-notify.sh uninstall   Stop and remove everything`
+`./steamframe-charge-notify.sh status      Show service state + battery info`
 
-```# Example usage
+# Example usage
+```
 $ ./steamframe-charge-notify.sh install
 ==> Writing files
 ==> Enabling and starting service
@@ -46,4 +47,5 @@ Created symlink '/home/steamos/.config/systemd/user/default.target.wants/steamfr
 
 #To test it
 [steamos@frame frame-charge-notify]$ ./steamframe-charge-notify.sh test
-Test notification sent to https://ntfy.sh/StmFrmChrg_aed88dj327fj3a6```
+Test notification sent to https://ntfy.sh/StmFrmChrg_aed88dj327fj3a6
+```
