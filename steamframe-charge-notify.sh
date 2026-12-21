@@ -5,9 +5,10 @@
 # Installs a small systemd *user* service that watches the battery and sends a
 # push notification to a private ntfy topic as the device charges.
 #
-# Each install generates its own random topic (StmFrmChrg_<random>) so multiple
-# users never collide. The URL to subscribe to is printed at install time and
-# saved to subscribe-url.txt (in the install dir and next to this script).
+# Each install normally generates its own random topic (StmFrmChrg_<random>) so
+# multiple users never collide. Reinstalls reuse an existing saved topic.
+# The URL to subscribe to is printed at install time and saved to
+# subscribe-url.txt (in the install dir and next to this script).
 #
 # Everything lives in your home directory, so it works on SteamOS's read-only
 # root filesystem and needs no sudo.
@@ -237,10 +238,24 @@ MONITOR_EOF
   chmod 755 "$BIN_FILE"
 }
 
-# Read the existing ntfy URL from the config (if any).
-existing_url() {
+# Read the existing ntfy URL from the config or the saved subscribe file.
+existing_config_url() {
   [ -f "$CONF_FILE" ] || return 0
   ( . "$CONF_FILE" 2>/dev/null; printf '%s' "${NTFY_URL:-}" )
+}
+
+existing_url() {
+  local url=""
+  url="$(existing_config_url)"
+  if [ -z "$url" ]; then
+    if [ -f "$SCRIPT_COPY" ]; then
+      url="$(awk '/^[[:space:]]*URL:[[:space:]]*/ { sub(/^[[:space:]]*URL:[[:space:]]*/, ""); print; exit }' "$SCRIPT_COPY")"
+    fi
+  fi
+  if [ -z "$url" ] && [ -f "$TOPIC_FILE" ]; then
+    url="$(awk '/^[[:space:]]*URL:[[:space:]]*/ { sub(/^[[:space:]]*URL:[[:space:]]*/, ""); print; exit }' "$TOPIC_FILE")"
+  fi
+  printf '%s' "$url"
 }
 
 # Random, collision-resistant topic: StmFrmChrg_ + 16 hex chars (64 bits).
@@ -276,6 +291,13 @@ POLL_INTERVAL=30
 # Re-arm the notifier once the battery falls below this percentage
 RESET_BELOW=95
 CONF_EOF
+  else
+    local configured_url
+    configured_url="$(existing_config_url)"
+    if [ -z "$configured_url" ]; then
+      printf '\n# Restored saved subscribe URL from previous install\nNTFY_URL="%s"\n' \
+        "$NTFY_URL_FINAL" >> "$CONF_FILE"
+    fi
   fi
 }
 

@@ -17,8 +17,10 @@ include an estimated completion time when the battery reports one or enough
 charging progress has been observed.
 
 Each install generates its own random topic (StmFrmChrg_<random>) so multiple
-users never collide. The URL to subscribe to is printed at install time and
-saved to subscribe-url.txt (in the install dir and next to this script).
+users never collide. Reinstalling reuses the existing topic when either the
+saved config or `StmFrmChrg_subscribe_url.txt` from the previous install is
+present. The URL to subscribe to is printed at install time and saved to
+subscribe-url.txt (in the install dir and next to this script).
 
 Everything lives in your home directory, so it works on SteamOS's read-only
 root filesystem and needs no sudo.
