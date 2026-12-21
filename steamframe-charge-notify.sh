@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Steam Frame "Fully Charged" notifier - installer / uninstaller
+# Steam Frame charging notifier - installer / uninstaller
 #
 # Installs a small systemd *user* service that watches the battery and sends a
-# push notification to https://ntfy.sh/StmFrm_Charged when the device is on
-# charge and reaches 100%.
+# push notification to a private ntfy topic as the device charges.
 #
 # Each install generates its own random topic (StmFrmChrg_<random>) so multiple
 # users never collide. The URL to subscribe to is printed at install time and
@@ -68,7 +67,7 @@ write_monitor() {
   mkdir -p "$BIN_DIR"
   cat > "$BIN_FILE" <<'MONITOR_EOF'
 #!/usr/bin/env bash
-# Steam Frame charge monitor - sends an ntfy notification at 100% while charging.
+# Steam Frame charge monitor - sends an ntfy notification every 10% while charging.
 set -u
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/steamframe-charge-notify/config"
@@ -102,10 +101,15 @@ find_battery() {
 }
 
 send_notification() {
-  local cap="$1" host
+  local cap="$1" milestone="$2" eta="$3" host title body
   host="$(hostname 2>/dev/null || echo 'Steam Frame')"
-  local title="Steam Frame fully charged"
-  local body="${host} is at ${cap}% and still on charge. You can unplug it."
+  if [ "$milestone" -ge 100 ]; then
+    title="Steam Frame fully charged"
+    body="${host} has reached 100% (currently ${cap}%) and is still on charge. You can unplug it. Estimated completion: ${eta}."
+  else
+    title="Steam Frame charge: ${milestone}%"
+    body="${host} has reached ${milestone}% (currently ${cap}%) while charging. Estimated completion: ${eta}."
+  fi
   if command -v curl >/dev/null; then
     curl -fsS --max-time 15 \
       -H "Title: ${title}" \
@@ -122,12 +126,29 @@ send_notification() {
 
 # One-shot test mode (used by `... test`).
 if [ "${1:-}" = "--test" ]; then
-  send_notification "TEST" && log "Test notification sent to ${NTFY_URL}"
+  host="$(hostname 2>/dev/null || echo 'Steam Frame')"
+  title="Steam Frame fully charged"
+  body="Test notification from ${host}."
+  if command -v curl >/dev/null; then
+    curl -fsS --max-time 15 \
+      -H "Title: ${title}" \
+      -H "Tags: battery,white_check_mark" \
+      -H "Priority: default" \
+      -d "${body}" "${NTFY_URL}" >/dev/null || exit $?
+  else
+    wget -q -O /dev/null --timeout=15 \
+      --header="Title: ${title}" \
+      --header="Tags: battery,white_check_mark" \
+      --post-data="${body}" "${NTFY_URL}" || exit $?
+  fi
+  log "Test notification sent to ${NTFY_URL}"
   exit $?
 fi
 
 BAT=""
-notified=0
+next_milestone=0
+charge_start_cap=""
+charge_start_time=""
 first_pass=1
 
 log "Starting charge monitor -> ${NTFY_URL} (poll ${POLL_INTERVAL}s)"
@@ -145,6 +166,7 @@ while true; do
 
   cap="$(cat "$BAT/capacity" 2>/dev/null || echo 0)"
   status="$(cat "$BAT/status" 2>/dev/null || echo Unknown)"
+  [[ "$cap" =~ ^[0-9]+$ ]] || cap=0
 
   # "on charge" = plugged in (Charging / Full / Not charging); anything else
   # (Discharging) means it's unplugged.
@@ -154,23 +176,58 @@ while true; do
   esac
 
   if [ "$status" = "Full" ] || [ "$cap" -ge 100 ]; then full=1; else full=0; fi
+  now="$(date +%s)"
 
-  if [ "$plugged" -eq 1 ] && [ "$full" -eq 1 ]; then
-    if [ "$notified" -eq 0 ]; then
-      if [ "$first_pass" -eq 1 ]; then
+  if [ "$plugged" -eq 0 ]; then
+    # A new plugged-in session starts a fresh set of charge milestones.
+    next_milestone=0
+    charge_start_cap=""
+    charge_start_time=""
+  else
+    if [ "$next_milestone" -eq 0 ]; then
+      if [ "$first_pass" -eq 1 ] && [ "$full" -eq 1 ]; then
         # Already full when the service started (e.g. at boot): don't spam.
-        notified=1
+        next_milestone=110
         log "Already full at startup; armed for next charge cycle."
-      elif send_notification "$cap"; then
-        notified=1
-        log "Notification sent at ${cap}% (${status})."
+      elif [ "$cap" -ge 100 ]; then
+        next_milestone=100
+      elif [ "$cap" -lt 10 ]; then
+        next_milestone=10
+      else
+        next_milestone=$(( ((cap + 9) / 10) * 10 ))
+      fi
+      charge_start_cap="$cap"
+      charge_start_time="$now"
+    fi
+
+    if [ "$cap" -lt "$RESET_BELOW" ] && [ "$next_milestone" -gt 100 ]; then
+      next_milestone=100
+    fi
+
+    if [ "$next_milestone" -le 100 ] && [ "$cap" -ge "$next_milestone" ]; then
+      eta="unavailable"
+      remaining=""
+      if [ "$full" -eq 1 ]; then
+        eta="now"
+      elif [ -r "$BAT/time_to_full_now" ]; then
+        remaining="$(cat "$BAT/time_to_full_now" 2>/dev/null || true)"
+        [[ "$remaining" =~ ^[0-9]+$ ]] && [ "$remaining" -gt 0 ] || remaining=""
+      fi
+      if [ -z "$remaining" ] && [ -n "$charge_start_cap" ] \
+        && [ "$cap" -gt "$charge_start_cap" ] && [ "$now" -gt "$charge_start_time" ]; then
+        remaining=$(( (100 - cap) * (now - charge_start_time) / (cap - charge_start_cap) ))
+      fi
+      if [ -n "$remaining" ] && [ "$remaining" -gt 0 ]; then
+        eta="$(date -d "@$((now + remaining))" '+%H:%M')"
+      fi
+
+      if send_notification "$cap" "$next_milestone" "$eta"; then
+        log "Notification sent for ${next_milestone}% milestone (${cap}% currently, ETA ${eta})."
+        next_milestone=$((next_milestone + 10))
       else
         log "Notification failed (network?); will retry."
       fi
     fi
-  elif [ "$plugged" -eq 0 ] || [ "$cap" -lt "$RESET_BELOW" ]; then
-    # Unplugged or discharged: arm for the next time it hits 100%.
-    notified=0
   fi
 
   first_pass=0
@@ -229,7 +286,7 @@ write_subscribe_files() {
   text="Steam Frame charge notifier
 ---------------------------
 Subscribe to this topic in the ntfy app (https://ntfy.sh) to get the
-\"fully charged\" notification:
+charge progress and fully charged notifications:
 
   URL:   ${NTFY_URL_FINAL}
   Topic: ${topic}
@@ -246,7 +303,7 @@ write_unit() {
   mkdir -p "$UNIT_DIR"
   cat > "$UNIT_FILE" <<UNIT_EOF
 [Unit]
-Description=Steam Frame fully-charged notifier (ntfy)
+Description=Steam Frame charging notifier (ntfy)
 After=network-online.target
 Wants=network-online.target
 

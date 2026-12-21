@@ -1,6 +1,6 @@
 # steamframe-charge-notify
 
-Get a notification on your phone or PC when your Steam Frame is fully charged
+Get charging progress notifications on your phone or PC for your Steam Frame.
 
 # To Install
 
@@ -12,8 +12,9 @@ Get a notification on your phone or PC when your Steam Frame is fully charged
 # How it works
 
 Installs a small systemd *user* service that watches the battery and sends a
-push notification to https://ntfy.sh/StmFrm_Charged when the device is on
-charge and reaches 100%.
+push notification for each 10% charge milestone, up to 100%. Notifications
+include an estimated completion time when the battery reports one or enough
+charging progress has been observed.
 
 Each install generates its own random topic (StmFrmChrg_<random>) so multiple
 users never collide. The URL to subscribe to is printed at install time and
