@@ -2,6 +2,8 @@
 
 Get charging progress notifications on your phone or PC for your Steam Frame.
 
+![screenshot](20261221_184919000_iOS.PNG)
+
 # To Install
 
 - Download steamframe-charge-notify.sh to your Steam Frame and run it (no root required)
