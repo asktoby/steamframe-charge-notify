@@ -219,7 +219,7 @@ while true; do
         remaining=$(( (100 - cap) * (now - charge_start_time) / (cap - charge_start_cap) ))
       fi
       if [ -n "$remaining" ] && [ "$remaining" -gt 0 ]; then
-        eta="$(date -d "@$((now + remaining))" '+%H:%M')"
+        eta="$(TZ=:/etc/localtime date -d "@$((now + remaining))" '+%H:%M')"
       fi
 
       if send_notification "$cap" "$next_milestone" "$eta"; then
